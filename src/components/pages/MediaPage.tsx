@@ -56,10 +56,15 @@ export function MediaPage() {
   }).map((m: any) => ({ id: m.id, title: m.name || m.alternativeText || 'كتالوج', url: strapiImageUrl(m), raw: m }));
 
   // Image files for the Images tab
-  const imageFiles = mediaFiles.filter((m: any) => {
-    const mime: string = (m.mime || m.mimeType || '').toLowerCase();
-    return mime.startsWith('image/');
-  }).map((m: any) => ({ id: m.id, url: strapiImageUrl(m), name: m.name || m.alternativeText || '' }));
+  const imageFiles = mediaFiles
+    .filter((m: any) => {
+      const mime: string = (m.mime || m.mimeType || '').toLowerCase();
+      const name: string = (m.name || m.alternativeText || '').toLowerCase();
+      // exclude logos/icons from the images tab
+      if (name.includes('logo') || name.includes('icon')) return false;
+      return mime.startsWith('image/');
+    })
+    .map((m: any) => ({ id: m.id, url: strapiImageUrl(m), name: m.name || m.alternativeText || '' }));
 
   // Dedupe images by filename (keep first occurrence). If name is empty, fall back to id.
   const dedupedImageFiles = (() => {

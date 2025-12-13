@@ -129,12 +129,13 @@ export function useProducts() {
 
               for (const c of candidates) {
                 if (!c) continue;
-                // if candidate has a `name` field (filename), build a full uploads URL
-                if (typeof c === 'object' && c.name) {
-                  try {
-                    return `${STRAPI_URL.replace(/\/$/, '')}/uploads/${c.name}`;
-                  } catch (e) {
-                    // fallthrough
+                // Prefer Strapi formats if available
+                if (typeof c === 'object' && c.formats) {
+                  const f = c.formats;
+                  const fmtUrl = f?.medium?.url || f?.large?.url || f?.small?.url || f?.thumbnail?.url;
+                  if (fmtUrl) {
+                    const u = strapiImageUrl(fmtUrl);
+                    if (u) return u;
                   }
                 }
 
@@ -183,8 +184,9 @@ export function useCategories() {
     queryKey: ['categories'],
     queryFn: async () => {
       const candidates = [
-        '/api/categories?populate[products][populate]=*&pagination[pageSize]=50',
+        '/api/categories?populate=*',
         '/api/categories?populate=*&pagination[pageSize]=50',
+        '/api/categories?populate[products][populate]=*&pagination[pageSize]=50',
         '/api/categories',
       ];
       let lastErr: any = null;
@@ -197,7 +199,18 @@ export function useCategories() {
             name: it.name || it.title || it.attributes?.name,
             slug: it.slug || it.attributes?.slug || undefined,
             description: it.description || it.attributes?.description,
-            image: strapiImageUrl(it.image || it.attributes?.image || it.attributes?.thumbnail),
+            // Prefer medium (then large, small, thumbnail) to avoid low-res thumbnails
+            image: (() => {
+              const img = it.image || it.attributes?.image || it.attributes?.thumbnail;
+              const fmt = img?.formats;
+              const candidate = fmt?.medium?.url
+                || fmt?.large?.url
+                || fmt?.small?.url
+                || fmt?.thumbnail?.url
+                || img?.url
+                || img;
+              return strapiImageUrl(candidate);
+            })(),
             // if the category includes a populated products array, normalize it
             products: (it.products && Array.isArray(it.products)) ? it.products.map((p: any) => ({
               id: p.id,
@@ -227,9 +240,29 @@ export function useProductsByCategory(categorySlug?: string) {
       if (!categorySlug) return [];
       // Strapi filter by related category slug or id depending on the value
       const isNumericId = /^\d+$/.test(String(categorySlug));
-      const candidates = isNumericId
-        ? [`/api/products?filters[categories][id][$eq]=${encodeURIComponent(categorySlug)}&populate=*&pagination[pageSize]=50`, `/api/products?filters[categories][slug][$eq]=${encodeURIComponent(categorySlug)}&populate=*&pagination[pageSize]=50`]
-        : [`/api/products?filters[categories][slug][$eq]=${encodeURIComponent(categorySlug)}&populate=*&pagination[pageSize]=50`, `/api/products?filters[categories][id][$eq]=${encodeURIComponent(categorySlug)}&populate=*&pagination[pageSize]=50`];
+      // Build query using URLSearchParams so special characters and bracketed keys are encoded correctly
+      const buildPathFor = (relationName: string, by: 'id' | 'slug') => {
+        const params = new URLSearchParams();
+        // e.g. filters[category][slug][$eq]=... or filters[categories][slug][$eq]=...
+        params.append(`filters[${relationName}][${by}][$eq]`, String(categorySlug));
+        params.append('populate', '*');
+        // keep a reasonably large page size
+        params.append('pagination[pageSize]', '50');
+        return `/api/products?${params.toString()}`;
+      };
+
+      // Try both singular `category` and plural `categories` relations (some Strapi schemas differ)
+      const relations = ['category', 'categories'];
+      const candidates: string[] = [];
+      for (const rel of relations) {
+        if (isNumericId) {
+          candidates.push(buildPathFor(rel, 'id'));
+          candidates.push(buildPathFor(rel, 'slug'));
+        } else {
+          candidates.push(buildPathFor(rel, 'slug'));
+          candidates.push(buildPathFor(rel, 'id'));
+        }
+      }
       let lastErr: any = null;
       let res: any = null;
       for (const path of candidates) {
@@ -246,7 +279,17 @@ export function useProductsByCategory(categorySlug?: string) {
         id: it.id,
         title: it.title || it.attributes?.title || it.attributes?.name,
         description: it.description || it.attributes?.description || it.attributes?.summary,
-        image: strapiImageUrl(it.image || it.attributes?.image || it.attributes?.thumbnail || it.attributes?.cover),
+        // Prefer medium (then large, small, thumbnail) and fall back to url/object
+        image: (() => {
+          // collect potential image sources: direct image, attributes image, cover, thumbnail, or first of images array
+          const img = it.image || it.attributes?.image || it.attributes?.cover || it.attributes?.thumbnail;
+          const firstFromArray = Array.isArray(it.images) && it.images.length ? it.images[0] : (Array.isArray(it.attributes?.images) && it.attributes.images.length ? it.attributes.images[0] : undefined);
+          const src = img || firstFromArray;
+          const fmt = src?.formats;
+          const best = fmt?.medium?.url || fmt?.large?.url || fmt?.small?.url || fmt?.thumbnail?.url;
+          const candidate = best || src?.url || src;
+          return strapiImageUrl(candidate) || undefined;
+        })(),
         slug: it.slug || it.attributes?.slug || undefined,
         raw: it,
       }));
@@ -262,13 +305,18 @@ export function useCategory(slug?: string | undefined) {
     queryFn: async () => {
       if (!slug) return null;
       // Try fetching category by slug and populate its products
+      const buildPath = (populate: string) => {
+        const params = new URLSearchParams();
+        params.append('filters[slug][$eq]', String(slug));
+        // `populate` may contain dots or commas; pass directly
+        params.append('populate', populate);
+        params.append('pagination[pageSize]', '1');
+        return `/api/categories?${params.toString()}`;
+      };
+      // Try broad populate first; avoid dotted populate to prevent 400s on this API
       const candidates = [
-        // populate the products relation and the product images
-        `/api/categories?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=products.image&pagination[pageSize]=1`,
-        // fallback: populate products only
-        `/api/categories?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=products&pagination[pageSize]=1`,
-        // last resort: populate everything
-        `/api/categories?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=*&pagination[pageSize]=1`,
+        buildPath('*'),
+        buildPath('products'),
       ];
       let lastErr: any = null;
       for (const path of candidates) {
@@ -284,12 +332,22 @@ export function useCategory(slug?: string | undefined) {
             name: it.name || it.title || it.title || it.attributes?.name || it.attributes?.title,
             slug: it.slug || it.attributes?.slug || undefined,
             description: it.description || it.attributes?.description || it.attributes?.short_description || undefined,
-            image: strapiImageUrl(it.image || it.attributes?.image || it.attributes?.thumbnail),
+            image: (() => {
+              const img = it.image || it.attributes?.image || it.attributes?.thumbnail;
+              const thumb = img?.formats?.medium?.url || img?.formats?.large?.url || img?.formats?.small?.url || img?.formats?.thumbnail?.url;
+              const candidate = thumb || img?.url || img;
+              return strapiImageUrl(candidate);
+            })(),
             products: products.map((p: any) => ({
               id: p.id,
               title: p.title || p.name || p.attributes?.title || p.attributes?.name,
               description: p.description || p.attributes?.description || p.attributes?.short_description,
-              image: strapiImageUrl(p.image || p.attributes?.image || p.attributes?.thumbnail),
+              image: (() => {
+                const img = p.image || p.attributes?.image || p.attributes?.thumbnail || (p.attributes && p.attributes.images && p.attributes.images[0]);
+                const thumb = img?.formats?.medium?.url || img?.formats?.large?.url || img?.formats?.small?.url || img?.formats?.thumbnail?.url;
+                const candidate = thumb || img?.url || img;
+                return strapiImageUrl(candidate);
+              })(),
               raw: p,
             })),
             raw: it,
@@ -310,6 +368,7 @@ export function useSolutions() {
     queryFn: async () => {
       const candidates = [
         '/api/solutions?populate=*',
+        '/api/solutions?populate=hero,images,related_products&pagination[pageSize]=50',
         '/api/solutions?populate=*&pagination[pageSize]=50',
         '/api/solutions'
       ];
@@ -428,7 +487,12 @@ export function useProjects() {
               short_description: p.short_description || p.attributes?.short_description || p.attributes?.excerpt,
               description: p.description || p.attributes?.description || undefined,
               price: p.price || p.attributes?.price,
-              image: strapiImageUrl(p.image || p.attributes?.image || (p.attributes && p.attributes.image && p.attributes.image.data && p.attributes.image.data.attributes?.url)) || undefined,
+              image: (() => {
+                const img = p.image || p.attributes?.image || (Array.isArray(p.images) && p.images[0]) || (Array.isArray(p.attributes?.images) && p.attributes.images[0]);
+                const fmt = img?.formats;
+                const url = fmt?.medium?.url || fmt?.large?.url || fmt?.small?.url || fmt?.thumbnail?.url || img?.url || img?.data?.attributes?.url || (typeof img === 'string' ? img : undefined);
+                return strapiImageUrl(url);
+              })() || undefined,
               raw: p,
             })),
             raw: it,
@@ -450,8 +514,9 @@ export function useSolution(slug?: string | undefined) {
     queryFn: async () => {
       if (!slug) return null;
       const candidates = [
-        `/api/solutions?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=*&pagination[pageSize]=1`,
+        `/api/solutions?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=*`,
         `/api/solutions?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=hero,images,related_products&pagination[pageSize]=1`,
+        `/api/solutions?filters[slug][$eq]=${encodeURIComponent(slug)}&pagination[pageSize]=1`,
       ];
       let lastErr: any = null;
       for (const path of candidates) {
@@ -508,11 +573,21 @@ export function useSolution(slug?: string | undefined) {
               if (typeof s === 'string') return s;
               return s.text ?? s.title ?? s.name ?? (s.data?.attributes?.text) ?? '';
             }),
-            relatedProducts: (it.related_products || it.attributes?.related_products || []).map((p: any) => ({
+            relatedProducts: (it.related_products || it.attributes?.related_products || it.attributes?.relatedProducts || []).map((p: any) => ({
               id: p.id,
               title: p.title || p.attributes?.title || p.name,
               slug: p.slug || p.attributes?.slug,
-              short_description: p.short_description || p.attributes?.short_description,
+              short_description: p.short_description || p.attributes?.short_description || p.attributes?.excerpt,
+              description: p.description || p.attributes?.description || undefined,
+              price: p.price || p.attributes?.price,
+              image: (() => {
+                const img = p.image || p.attributes?.image || (Array.isArray(p.images) && p.images[0]) || (Array.isArray(p.attributes?.images) && p.attributes.images[0]);
+                const fmt = img?.formats;
+                const url = fmt?.medium?.url || fmt?.large?.url || fmt?.small?.url || fmt?.thumbnail?.url || img?.url || img?.data?.attributes?.url || (typeof img === 'string' ? img : undefined);
+                return strapiImageUrl(url);
+              })() || undefined,
+              sku: p.sku || p.attributes?.sku,
+              isFeatured: p.isFeatured || p.attributes?.isFeatured || p.attributes?.is_featured,
               raw: p,
             })),
             raw: it,

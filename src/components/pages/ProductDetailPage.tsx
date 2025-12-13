@@ -37,8 +37,59 @@ export function ProductDetailPage() {
   if (productError) return <div className="container mx-auto px-4 py-12 text-red-600">تعذر تحميل المنتج. الرجاء المحاولة لاحقاً.</div>;
   if (!product) return <div className="container mx-auto px-4 py-12">المنتج غير موجودة</div>;
 
-  // local state fallbacks
-  const images = (product && Array.isArray(product.images) && product.images.length) ? product.images : [imgImageWithFallback2, imgImageWithFallback3, imgImageWithFallback4];
+  // derive image URLs from the product object (prefer populated `images` array or image object returned by Strapi)
+  const images: Array<string> = (() => {
+    const candidates: any[] = [];
+    if (product) {
+      // product may already include a normalized `images` array (strings)
+      if (Array.isArray(product.images) && product.images.length) candidates.push(...product.images);
+      // check raw shapes from Strapi
+      const raw = product.raw || product;
+      if (raw) {
+        if (Array.isArray(raw.images) && raw.images.length) candidates.push(...raw.images);
+        if (Array.isArray(raw.attributes?.images) && raw.attributes.images.length) candidates.push(...raw.attributes.images);
+        // single image shapes
+        if (raw.image) candidates.push(raw.image);
+        if (raw.attributes?.image) candidates.push(raw.attributes.image);
+        if (raw.attributes?.thumbnail) candidates.push(raw.attributes.thumbnail);
+      }
+    }
+
+    // normalize candidate objects/strings into full URLs using strapiImageUrl
+    const mapped = candidates.map((c) => {
+      if (!c) return undefined;
+      // If candidate is an object with formats, prefer medium/large/small/thumbnail
+      const thumb = c?.formats?.medium?.url || c?.formats?.large?.url || c?.formats?.small?.url || c?.formats?.thumbnail?.url;
+      const candidate = thumb || c?.url || c;
+      const u = strapiImageUrl(candidate);
+      if (u) return u;
+      // if strapiImageUrl couldn't produce a value, but candidate is a plain string, use it
+      if (typeof candidate === 'string') return candidate;
+      return undefined;
+    }).filter(Boolean) as string[];
+
+    // dedupe preserving order, treating different size variants as the same image
+    const seen = new Set<string>();
+    const normalizeKey = (url: string) => {
+      try {
+        const path = new URL(url).pathname;
+        // strip size prefixes like thumbnail_, small_, medium_, large_ from filename
+        const fname = path.split('/').pop() || path;
+        return fname.replace(/^(thumbnail_|small_|medium_|large_)/i, '');
+      } catch {
+        return url;
+      }
+    };
+
+    const unique: string[] = [];
+    for (const u of mapped) {
+      const key = normalizeKey(u);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(u);
+    }
+    return unique;
+  })();
   const specifications = product?.specifications?.rows || product?.specifications || {};
   const features = product?.benefits ? (product.benefits.map((b: any) => `${b.label}: ${b.value}`)) : [];
   const inStock = product ? true : true;
@@ -79,11 +130,17 @@ export function ProductDetailPage() {
             {/* Main Image */}
             <div className="bg-white rounded-lg p-4 mb-4 border border-[#d6d6d6]">
               <div className="relative h-[400px] overflow-hidden rounded-lg">
-                <img 
-                  src={images[selectedImage]}
-                  alt={product?.title || product?.name || ''}
-                  className="w-full h-full object-cover"
-                />
+                {images && images[selectedImage] ? (
+                  <img 
+                    src={images[selectedImage]}
+                    alt={product?.title || product?.name || ''}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gray-100 flex items-center justify-center text-gray-400">
+                    لا توجد صورة متاحة
+                  </div>
+                )}
                 {product?.inStock === false && (
                   <div className="absolute top-4 right-4 bg-red-500 text-white px-3 py-1 rounded-md text-sm">
                     غير متوفر
@@ -94,7 +151,7 @@ export function ProductDetailPage() {
 
             {/* Thumbnail Images */}
             <div className="grid grid-cols-4 gap-2 md:gap-3">
-              {images.map((image: any, index: number) => (
+              {images.length > 0 ? images.map((image: any, index: number) => (
                 <button
                   key={index}
                   onClick={() => setSelectedImage(index)}
@@ -104,10 +161,12 @@ export function ProductDetailPage() {
                   }`}
                 >
                   <div className="h-16 md:h-20 overflow-hidden rounded">
-                    <img src={image} alt="" className="w-full h-full object-cover" />
+                    <img src={image} alt={`صورة ${index + 1}`} className="w-full h-full object-cover" />
                   </div>
                 </button>
-              ))}
+              )) : (
+                <div className="text-center text-sm text-gray-500">لا توجد صور للمنتج</div>
+              )}
             </div>
           </div>
 
@@ -246,15 +305,21 @@ export function ProductDetailPage() {
         {/* Specifications Section */}
         <div className="mt-8 md:mt-12">
           <h2 className="text-[#303030] text-2xl md:text-3xl mb-4 md:mb-6 text-right">المواصفات الفنية</h2>
-          <div className="bg-white rounded-lg border border-[#d6d6d6] overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#d6d6d6]">
+          <div className="bg-white rounded-xl border border-[#d6d6d6] p-4 md:p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-5">
               {Object.entries(specifications).map(([key, value], index) => (
-                <div key={index} className="bg-white">
-                  <div className="p-4 flex items-center justify-between">
-                    <div className="bg-slate-50 px-3 py-1.5 rounded-md">
-                      <span className="text-blue-900 text-sm">{value}</span>
+                <div
+                  key={index}
+                  className="bg-white border border-[#e5e7eb] rounded-lg shadow-[0_10px_24px_rgba(15,22,41,0.05)] p-4 md:p-5 flex flex-col gap-3"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#6a7282] text-sm md:text-base truncate">{key}</span>
+                    <div className="w-10 h-10 rounded-full bg-[#13499d]/10 text-[#13499d] font-semibold text-sm flex items-center justify-center">
+                      {String(index + 1).padStart(2, '0')}
                     </div>
-                    <span className="text-[#303030]">{key}</span>
+                  </div>
+                  <div className="bg-gradient-to-r from-[#13499d] to-[#0f1629] text-white text-sm md:text-base px-3 py-2 rounded-md text-center">
+                    {value}
                   </div>
                 </div>
               ))}
@@ -268,13 +333,13 @@ export function ProductDetailPage() {
           <div className="bg-white rounded-lg border border-[#d6d6d6] p-4 md:p-8">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
               {features.length && features.map((feature: any, index: number) => (
-                <div key={index} className="flex items-start gap-3" dir="rtl">
+                <div key={index} className="flex items-start gap-3 flex-row-reverse text-right" dir="rtl">
                   <div className="w-6 h-6 bg-[#13499d] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                     <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 16 16">
                       <path d="M13.3333 4L6 11.3333L2.66667 8" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
                     </svg>
                   </div>
-                  <p className="text-[#4a5565] text-right">{feature}</p>
+                  <p className="text-[#4a5565] text-right w-full leading-relaxed">{feature}</p>
                 </div>
               ))}
             </div>

@@ -6,7 +6,7 @@ import svgPaths from "../../imports/svg-k1ugjyhkoh";
 import svgPathsModal from "../../imports/svg-i910emt9ax";
 import imgContainer from "figma:asset/e4a6a8048d3a77db17873ab45b765804238c62ba.png";
 
-import { useProjects } from '../../hooks/useMedia';
+import { useProjects, useProducts } from '../../hooks/useMedia';
 import { strapiImageUrl } from '../../lib/strapi';
 
 // Icon Components
@@ -114,9 +114,11 @@ function TruckIcon() {
 interface ProjectModalProps {
   project: any;
   onClose: () => void;
+  productsList?: any[];
 }
 
-function ProjectModal({ project, onClose }: ProjectModalProps) {
+function ProjectModal({ project, onClose, productsList = [] }: ProjectModalProps) {
+  const navigate = useNavigate();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [direction, setDirection] = useState(0);
   // compute display year
@@ -127,7 +129,12 @@ function ProjectModal({ project, onClose }: ProjectModalProps) {
     ? project.gallery.map((g: any) => strapiImageUrl(g))
     : (project.image ? [strapiImageUrl(project.image)] : []);
 
-  const relatedProducts = project.relatedProducts || [];
+  const relatedProducts = (project.relatedProducts || []).map((rp: any) => {
+    const match = Array.isArray(productsList)
+      ? productsList.find((p: any) => String(p.slug || p.id) === String(rp.slug || rp.id))
+      : undefined;
+    return match || rp;
+  });
 
   const nextImage = () => {
     setDirection(1);
@@ -292,18 +299,27 @@ function ProjectModal({ project, onClose }: ProjectModalProps) {
                 {relatedProducts.map((rp: any) => (
                   <motion.div key={rp.id} className="bg-white rounded-lg p-4 border flex items-center gap-3" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
                     <div className="w-24 h-16 rounded overflow-hidden bg-gray-100 flex-shrink-0">
-                      {rp.image ? (
-                        <img src={strapiImageUrl(rp.image)} alt={rp.title} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full bg-gray-200" />
-                      )}
+                      {(() => {
+                        const img = rp.image || (Array.isArray(rp.images) && rp.images[0]) || (rp.raw && (rp.raw.image || (Array.isArray(rp.raw.images) && rp.raw.images[0]) || rp.raw.attributes?.image || (Array.isArray(rp.raw.attributes?.images) && rp.raw.attributes.images[0])));
+                        const fmt = img?.formats;
+                        const url = fmt?.medium?.url || fmt?.large?.url || fmt?.small?.url || fmt?.thumbnail?.url || img?.url || img?.data?.attributes?.url || (typeof img === 'string' ? img : undefined);
+                        const full = strapiImageUrl(url);
+                        return full ? (
+                          <img src={full} alt={rp.title} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full bg-gray-200" />
+                        );
+                      })()}
                     </div>
                     <div className="flex-1 text-right">
                       <div className="font-medium">{rp.title}</div>
                       {rp.short_description && <div className="text-sm text-gray-600 line-clamp-2">{rp.short_description}</div>}
                     </div>
                     <div className="flex-shrink-0">
-                      <button className="bg-[#13499d] text-white px-3 py-1 rounded text-sm" onClick={() => window.location.href = `/products/${rp.slug || rp.id}`}>
+                      <button
+                        className="bg-[#13499d] text-white px-3 py-1 rounded text-sm"
+                        onClick={() => navigate('/products')}
+                      >
                         عرض المنتج
                       </button>
                     </div>
@@ -339,6 +355,7 @@ export function ProjectsPage() {
   ];
 
   const { data: projectsData, isLoading: projectsLoading, isError: projectsError } = useProjects();
+  const { data: productsData } = useProducts();
 
   // Use only projects coming from the API. When not available, show an empty list (or loading/error states).
   const projectsList = projectsData || [];
@@ -554,6 +571,7 @@ export function ProjectsPage() {
         {selectedProject !== null && (
           <ProjectModal
             project={projectsList.find((p: any) => p.id === selectedProject)!}
+            productsList={Array.isArray(productsData) ? productsData : []}
             onClose={() => setSelectedProject(null)}
           />
         )}

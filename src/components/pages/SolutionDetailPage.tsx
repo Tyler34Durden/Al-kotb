@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useSolution } from '../../hooks/useMedia';
+import { useSolution, useProducts } from '../../hooks/useMedia';
 
 // Small icon used in the solution cards
 function WrenchIcon() {
@@ -17,6 +17,7 @@ export default function SolutionDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { data: solution, isLoading, isError } = useSolution(slug);
+  const { data: productsData } = useProducts();
   // Form state for mailto (hooks must be at top-level to preserve order)
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -24,12 +25,21 @@ export default function SolutionDetailPage() {
   const [phone, setPhone] = useState('');
   const [detailsText, setDetailsText] = useState('');
 
+  const products = useMemo(() => {
+    const list = Array.isArray(productsData) ? productsData : [];
+    const related = (solution as any)?.relatedProducts || [];
+    if (!related || related.length === 0) return [];
+    return related.map((rp: any) => {
+      const match = list.find((p: any) => String(p.slug || p.id) === String(rp.slug || rp.id || rp?.product?.slug || rp?.product?.id));
+      return match || rp;
+    });
+  }, [productsData, solution]);
+
   if (isLoading) return <div className="container mx-auto px-4 py-12">جارٍ تحميل الحل...</div>;
   if (isError || !solution) return <div className="container mx-auto px-4 py-12 text-red-600">تعذر تحميل الحل. الرجاء المحاولة لاحقاً.</div>;
 
   const challenges = (solution as any).challenges || [];
   const specialized = (solution as any).specializedSolutions || [];
-  const products = (solution as any).relatedProducts || [];
   const hero = solution.hero || (solution as any).hero || undefined;
   const heroImage = (solution as any).heroImage || (solution as any).image || undefined;
 
@@ -138,7 +148,10 @@ export default function SolutionDetailPage() {
                   <div className="p-6">
                     <h3 className="text-lg text-[#303030] mb-2 text-right">{rp.title}</h3>
                     <p className="text-[#303030] mb-6 text-right">{rp.short_description || rp.description || ''}</p>
-                    <button className="bg-[#13499d] hover:bg-blue-800 text-white w-full py-2 rounded-md transition-colors text-center" onClick={() => navigate(`/products/${rp.slug || rp.id}`)}>
+                    <button
+                      className="bg-[#13499d] hover:bg-blue-800 text-white w-full py-2 rounded-md transition-colors text-center"
+                      onClick={() => navigate('/products')}
+                    >
                       عرض المنتج
                     </button>
                   </div>
