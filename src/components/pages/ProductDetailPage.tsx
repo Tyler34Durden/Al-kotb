@@ -73,11 +73,18 @@ export function ProductDetailPage() {
     const normalizeKey = (url: string) => {
       try {
         const path = new URL(url).pathname;
-        // strip size prefixes like thumbnail_, small_, medium_, large_ from filename
-        const fname = path.split('/').pop() || path;
-        return fname.replace(/^(thumbnail_|small_|medium_|large_)/i, '');
+        const fname = (path.split('/').pop() || path)
+          .replace(/^(thumbnail_|small_|medium_|large_)/i, '');
+        // Use the part before the first underscore as the base name
+        const base = fname.split('_')[0];
+        return base.toLowerCase();
       } catch {
-        return url;
+        // Fallback: try to extract from plain string paths
+        const parts = url.split('/');
+        const fname = (parts[parts.length - 1] || url)
+          .replace(/^(thumbnail_|small_|medium_|large_)/i, '');
+        const base = fname.split('_')[0];
+        return base.toLowerCase();
       }
     };
 
