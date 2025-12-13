@@ -151,20 +151,23 @@ export function ProductDetailPage() {
 
             {/* Thumbnail Images */}
             <div className="grid grid-cols-4 gap-2 md:gap-3">
-              {images.length > 0 ? images.map((image: any, index: number) => (
-                <button
-                  key={index}
-                  onClick={() => setSelectedImage(index)}
-                  aria-label={`عرض الصورة ${index + 1}`}
-                  className={`bg-white rounded-lg p-1 md:p-2 border-2 transition-all ${
-                    selectedImage === index ? 'border-[#13499d]' : 'border-[#d6d6d6] hover:border-[#6a7282]'
-                  }`}
-                >
-                  <div className="h-16 md:h-20 overflow-hidden rounded">
-                    <img src={image} alt={`صورة ${index + 1}`} className="w-full h-full object-cover" />
-                  </div>
-                </button>
-              )) : (
+              {images.length > 0 ? images.map((image: any, index: number) => {
+                if (index === selectedImage) return null;
+                return (
+                  <button
+                    key={index}
+                    onClick={() => setSelectedImage(index)}
+                    aria-label={`عرض الصورة ${index + 1}`}
+                    className={`bg-white rounded-lg p-1 md:p-2 border-2 transition-all ${
+                      selectedImage === index ? 'border-[#13499d]' : 'border-[#d6d6d6] hover:border-[#6a7282]'
+                    }`}
+                  >
+                    <div className="h-16 md:h-20 overflow-hidden rounded">
+                      <img src={image} alt={`صورة ${index + 1}`} className="w-full h-full object-cover" />
+                    </div>
+                  </button>
+                );
+              }) : (
                 <div className="text-center text-sm text-gray-500">لا توجد صور للمنتج</div>
               )}
             </div>
