@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import svgPaths from "../../imports/svg-tqfzhj6hik";
 import imgContainer from "figma:asset/5c630bc29d41ef8bd3671227fa3f1a7a04e02690.png";
-import imgImageWithFallback2 from "figma:asset/9c5982e7573c50fa5da560993a2457e99d4e031b.png";
 import imgImageWithFallback3 from "figma:asset/b512b33e58793318e7c126751fd19b9a67e02147.png";
 import imgImageWithFallback4 from "figma:asset/2f3c462fba2a830e4742a5fb587958214aeb9204.png";
 import { useProduct } from '../../hooks/useMedia';
 import { strapiImageUrl } from '../../lib/strapi';
+import { DataState } from '../../components/ui/DataState';
+import { motion } from 'motion/react';
 
 export function ProductDetailPage() {
   const { category, productId } = useParams<{ category: string; productId: string }>();
@@ -31,11 +32,80 @@ export function ProductDetailPage() {
   const rawId = params.productId || params.id || params.product || params['*'] || productId || params.slug;
   const identifier = rawId || productId || params.category || undefined;
 
-  const { data: product, isLoading: productLoading, isError: productError } = useProduct(identifier);
+  const { data: product, isLoading: productLoading, isError: productError, refetch } = useProduct(identifier);
 
-  if (productLoading) return <div className="container mx-auto px-4 py-12">جارٍ تحميل المنتج...</div>;
-  if (productError) return <div className="container mx-auto px-4 py-12 text-red-600">تعذر تحميل المنتج. الرجاء المحاولة لاحقاً.</div>;
-  if (!product) return <div className="container mx-auto px-4 py-12">المنتج غير موجودة</div>;
+  // Loading State
+  if (productLoading) {
+    return (
+      <div className="bg-[#f6f6f6] min-h-screen" dir="rtl">
+        <div className="relative bg-gradient-to-b from-[#13499d] to-[#0f1629] min-h-[200px]">
+          <div className="absolute inset-0 opacity-20">
+            <div className="w-full h-full bg-blue-900/30 animate-pulse" />
+          </div>
+          <div className="relative container mx-auto px-4 max-w-[1200px] h-full flex flex-col justify-center py-12">
+            <div className="h-8 w-64 bg-white/30 rounded mb-4 animate-pulse" />
+            <div className="h-4 w-48 bg-blue-100/50 rounded animate-pulse" />
+          </div>
+        </div>
+        <div className="container mx-auto px-4 py-12 max-w-[1200px]">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="space-y-4">
+              <div className="h-[400px] bg-gray-200 rounded-lg animate-pulse" />
+              <div className="grid grid-cols-4 gap-2">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-20 bg-gray-200 rounded animate-pulse" />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-4">
+              <div className="h-8 w-3/4 bg-gray-200 rounded animate-pulse" />
+              <div className="h-4 w-full bg-gray-200 rounded animate-pulse" />
+              <div className="h-4 w-5/6 bg-gray-200 rounded animate-pulse" />
+              <div className="h-32 bg-gray-200 rounded animate-pulse mt-6" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Error State
+  if (productError) {
+    return (
+      <div className="bg-[#f6f6f6] min-h-screen" dir="rtl">
+        <div className="container mx-auto px-4 py-12 max-w-[1200px]">
+          <DataState
+            isError={true}
+            errorMessage="تعذر تحميل تفاصيل المنتج. [PERSON_NAME] لاحقاً."
+            retry={refetch}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Empty/Not Found State
+  if (!product) {
+    return (
+      <div className="bg-[#f6f6f6] min-h-screen" dir="rtl">
+        <div className="container mx-auto px-4 py-12 max-w-[1200px]">
+          <DataState
+            isEmpty={true}
+            type="products"
+            emptyMessage="المنتج غير موجود أو لم يتم العثور عليه."
+          />
+          <div className="text-center mt-8">
+            <button
+              onClick={() => navigate('/products')}
+              className="px-6 py-2 bg-[#13499d] text-white rounded-md hover:bg-blue-800 transition-colors"
+            >
+              العودة إلى المنتجات
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // derive image URLs from the product object (prefer populated `images` array or image object returned by Strapi)
   const images: Array<string> = (() => {
@@ -131,7 +201,7 @@ export function ProductDetailPage() {
 
       {/* Product Details Section */}
       <div className="container mx-auto px-4 py-6 md:py-12 max-w-[1200px]">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-12">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-12">
           {/* Left Side - Images */}
           <div>
             {/* Main Image */}

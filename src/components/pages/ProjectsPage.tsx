@@ -8,6 +8,7 @@ import imgContainer from "figma:asset/e4a6a8048d3a77db17873ab45b765804238c62ba.p
 
 import { useProjects, useProducts } from '../../hooks/useMedia';
 import { strapiImageUrl } from '../../lib/strapi';
+import { DataState } from '../../components/ui/DataState';
 
 // Icon Components
 function BuildingIcon({ className = "" }: { className?: string }) {
@@ -354,7 +355,7 @@ export function ProjectsPage() {
     { key: 'retail', name: 'التجارة والمتاجر', icon: UsersIcon }
   ];
 
-  const { data: projectsData, isLoading: projectsLoading, isError: projectsError } = useProjects();
+  const { data: projectsData, isLoading: projectsLoading, isError: projectsError, refetch } = useProjects();
   const { data: productsData } = useProducts();
 
   // Use only projects coming from the API. When not available, show an empty list (or loading/error states).
@@ -402,128 +403,116 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      
-
       {/* Projects Grid */}
       <div className="container mx-auto px-4 py-8 md:py-16 max-w-[1200px]">
-        {projectsLoading && (
-          <div className="py-12 text-center text-gray-600">جارٍ تحميل المشاريع...</div>
-        )}
-        {projectsError && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-md text-right">فشل تحميل المشاريع من الخادم.</div>
-        )}
-        <AnimatePresence mode="wait">
-          <motion.div 
-            key={selectedSector}
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-          >
-            {filteredProjects.map((project, index) => {
-              const cardYear = project.date ? new Date(project.date).getFullYear() : (project.year || (project.publishedAt ? new Date(project.publishedAt).getFullYear() : ''));
-              const displayDate = project.date ? new Date(project.date).toLocaleDateString('ar-EG') : (project.duration || project.year || cardYear);
-              return (
-              <motion.div
-                key={project.id}
-                className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] cursor-pointer group"
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-                whileHover={{ y: -8, boxShadow: "0 20px 40px rgba(0,0,0,0.15)" }}
-                onClick={() => setSelectedProject(project.id)}
-              >
-                {/* Project Image */}
-                <div className="relative h-48 md:h-56 overflow-hidden">
-                  <motion.img
-                    src={project.image || (project.gallery && project.gallery[0])}
-                    alt={project.title}
-                    className="w-full h-full object-cover"
-                    whileHover={{ scale: 1.1 }}
-                    transition={{ duration: 0.6 }}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                  
-                  {/* Year Badge */}
-                  <motion.div 
-                    className="absolute top-4 left-4 bg-white text-[#303030] px-3 py-1 rounded-md text-xs"
-                    initial={{ scale: 0, rotate: -180 }}
-                    animate={{ scale: 1, rotate: 0 }}
-                    transition={{ delay: 0.3 + index * 0.1, type: "spring" }}
-                  >
-                    {cardYear}
-                  </motion.div>
-                  
-                  {/* Sector Badge */}
-                  <div className="absolute bottom-4 right-4 bg-[#ffc00e] px-3 py-1 rounded-md text-xs text-[#303030]">
-                    {project.sectorName}
-                  </div>
-                </div>
+        <DataState
+          isLoading={projectsLoading}
+          isError={projectsError}
+          isEmpty={!projectsLoading && !projectsError && filteredProjects.length === 0}
+          type="projects"
+          loadingMessage="جارٍ تحميل المشاريع..."
+          errorMessage="تعذر تحميل المشاريع من الخادم. الرجاء المحاولة لاحقاً."
+          emptyMessage={selectedSector === 'all' ? 'لا توجد مشاريع متاحة حالياً.' : 'لا توجد مشاريع في هذا القطاع.'}
+          retry={refetch}
+        >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={selectedSector}
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              {filteredProjects.map((project, index) => {
+                const cardYear = project.date ? new Date(project.date).getFullYear() : (project.year || (project.publishedAt ? new Date(project.publishedAt).getFullYear() : ''));
+                const displayDate = project.date ? new Date(project.date).toLocaleDateString('ar-EG') : (project.year || '');
+                return (
+                <motion.div
+                  key={project.id}
+                  className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] cursor-pointer group"
+                  initial={{ opacity: 0, y: 30 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, delay: index * 0.1 }}
+                  whileHover={{ y: -8, boxShadow: "0 20px 40px rgba(0,0,0,0.15)" }}
+                  onClick={() => setSelectedProject(project.id)}
+                >
+                  {/* Project Image */}
+                  <div className="relative h-48 md:h-56 overflow-hidden">
+                    <motion.img
+                      src={project.image || (project.gallery && project.gallery[0])}
+                      alt={project.title}
+                      className="w-full h-full object-cover"
+                      whileHover={{ scale: 1.1 }}
+                      transition={{ duration: 0.6 }}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 
-                {/* Project Info */}
-                <div className="p-4 md:p-6">
-                  <h3 className="text-lg md:text-xl text-[#303030] mb-3 text-right group-hover:text-[#13499d] transition-colors">
-                    {project.title}
-                  </h3>
-                  
-                  <p className="text-sm text-[#7f7f7f] mb-4 text-right line-clamp-2">
-                    {project.description}
-                  </p>
+                    {/* Year Badge */}
+                    <motion.div
+                      className="absolute top-4 left-4 bg-white text-[#303030] px-3 py-1 rounded-md text-xs"
+                      initial={{ scale: 0, rotate: -180 }}
+                      animate={{ scale: 1, rotate: 0 }}
+                      transition={{ delay: 0.3 + index * 0.1, type: "spring" }}
+                    >
+                      {cardYear}
+                    </motion.div>
 
-                  {/* Project Details */}
-                  <div className="space-y-2 mb-4">
-                    <div className="flex items-center gap-2 justify-end text-sm text-[#7f7f7f]">
-                      <span>{project.client}</span>
-                      <div className="w-4 h-4">
-                        <UsersIcon />
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-2 justify-end text-sm text-[#7f7f7f]">
-                      <span>{project.location}</span>
-                      <div className="w-4 h-4">
-                        <MapPinIcon />
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-2 justify-end text-sm text-[#7f7f7f]">
-                      <span>{displayDate}</span>
-                      <div className="w-4 h-4">
-                        <CalendarIcon />
-                      </div>
+                    {/* Sector Badge */}
+                    <div className="absolute bottom-4 right-4 bg-[#ffc00e] px-3 py-1 rounded-md text-xs text-[#303030]">
+                      {project.sectorName}
                     </div>
                   </div>
 
-                  {/* View Details Button */}
-                  <motion.button 
-                    className="w-full bg-[#13499d] text-white py-2 rounded-md text-sm hover:bg-blue-800 transition-colors text-center"
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    التفاصيل الكاملة
-                  </motion.button>
-                </div>
-              </motion.div>
-            );
-          })}
-          </motion.div>
-        </AnimatePresence>
+                  {/* Project Info */}
+                  <div className="p-4 md:p-6">
+                    <h3 className="text-lg md:text-xl text-[#303030] mb-3 text-right group-hover:text-[#13499d] transition-colors">
+                      {project.title}
+                    </h3>
 
-        {/* Empty State */}
-        {filteredProjects.length === 0 && (
-          <motion.div 
-            className="text-center py-16"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-          >
-            <div className="w-24 h-24 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-4">
-              <BuildingIcon />
-            </div>
-            <h3 className="text-2xl text-gray-600 mb-2">لا توجد مشاريع</h3>
-            <p className="text-gray-500">لم يتم العثور على مشاريع في هذا القطاع</p>
-          </motion.div>
-        )}
+                    <p className="text-sm text-[#7f7f7f] mb-4 text-right line-clamp-2">
+                      {project.description}
+                    </p>
+
+                    {/* Project Details */}
+                    <div className="space-y-2 mb-4">
+                      <div className="flex items-center gap-2 justify-end text-sm text-[#7f7f7f]">
+                        <span>{project.client}</span>
+                        <div className="w-4 h-4">
+                          <UsersIcon />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 justify-end text-sm text-[#7f7f7f]">
+                        <span>{project.location}</span>
+                        <div className="w-4 h-4">
+                          <MapPinIcon />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 justify-end text-sm text-[#7f7f7f]">
+                        <span>{displayDate}</span>
+                        <div className="w-4 h-4">
+                          <CalendarIcon />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* View Details Button */}
+                    <motion.button
+                      className="w-full bg-[#13499d] text-white py-2 rounded-md text-sm hover:bg-blue-800 transition-colors text-center"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      عرض التفاصيل
+                    </motion.button>
+                  </div>
+                </motion.div>
+              );
+            })}
+            </motion.div>
+          </AnimatePresence>
+        </DataState>
       </div>
 
       {/* Call to Action */}

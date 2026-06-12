@@ -5,55 +5,30 @@ import svgPaths from "../../imports/svg-tqfzhj6hik";
 import imgContainer from "figma:asset/5c630bc29d41ef8bd3671227fa3f1a7a04e02690.png";
 import imgImageWithFallback4 from "figma:asset/ce09801d9985dc6358d6660a48fed0431ef797ae.png";
 import { motion } from 'motion/react';
+import { DataState } from '../../components/ui/DataState';
 
 export function ProductCategoryPage() {
   const { category } = useParams<{ category: string }>();
   const navigate = useNavigate();
 
   // Try to fetch products by category slug first (preferred)
-  const { data: products = [], isLoading: productsLoading, isError: productsError } = useProductsByCategory(category);
+  const {
+    data: products = [],
+    isLoading: productsLoading,
+    isError: productsError,
+    refetch: refetchProducts
+  } = useProductsByCategory(category);
+
   // Also fetch category metadata for hero if available
-  const { data: cat, isLoading: catLoading, isError: catError } = useCategory(category);
+  const {
+    data: cat,
+    isLoading: catLoading,
+    isError: catError,
+    refetch: refetchCategory
+  } = useCategory(category);
 
   const loading = productsLoading || catLoading;
   const isError = productsError || catError;
-
-  if (loading) {
-    return (
-      <div className="bg-[#f6f6f6] min-h-screen" dir="rtl">
-        <div className="relative bg-gradient-to-b from-[#13499d] to-[#0f1629] min-h-[260px] md:min-h-[320px]">
-          <div className="absolute inset-0 opacity-20">
-            <div className="w-full h-full bg-blue-900/30 animate-pulse" />
-          </div>
-          <div className="relative container mx-auto px-4 max-w-[1200px] h-full flex flex-col justify-center items-start text-right py-12 md:py-14 animate-pulse">
-            <div className="h-10 md:h-14 w-48 md:w-64 bg-white/30 rounded mb-4" />
-            <div className="h-5 md:h-6 w-56 md:w-80 bg-blue-100/50 rounded" />
-          </div>
-        </div>
-
-        <div className="container mx-auto px-4 py-8 md:py-16 max-w-[1200px]">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] flex flex-col animate-pulse"
-              >
-                <div className="h-48 md:h-[192px] bg-gray-200" />
-                <div className="p-4 md:p-6 space-y-3 flex-1">
-                  <div className="h-5 w-2/3 bg-gray-200 rounded" />
-                  <div className="h-4 w-full bg-gray-200 rounded" />
-                  <div className="h-4 w-5/6 bg-gray-200 rounded" />
-                  <div className="h-4 w-1/2 bg-gray-200 rounded mt-4" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-  if (isError) return <div className="container mx-auto px-4 py-12 text-red-600">تعذر تحميل الفئة أو المنتجات.</div>;
-  if (!cat && (!products || products.length === 0)) return <div className="container mx-auto px-4 py-12">الفئة غير موجودة أو لا تحتوي على منتجات</div>;
 
   // Normalize products array (items may be raw objects returned by useProductsByCategory)
   const normalized = (Array.isArray(products) ? products : []).map((p: any) => {
@@ -93,25 +68,42 @@ export function ProductCategoryPage() {
 
   return (
     <div className="bg-[#f6f6f6] min-h-screen" dir="rtl">
+      {/* Hero Section */}
       <div className="relative bg-gradient-to-b from-[#13499d] to-[#0f1629] min-h-[260px] md:min-h-[320px]">
         <div className="absolute inset-0 opacity-20">
           <img alt="" className="w-full h-full object-cover" src={imgContainer} />
         </div>
 
         <div className="relative container mx-auto px-4 max-w-[1200px] h-full flex flex-col justify-center items-start text-right py-12 md:py-14">
-          <h1 className="text-3xl md:text-5xl text-white mb-3 md:mb-4">{cat?.name || 'المنتجات'}</h1>
-          <p className="text-base md:text-xl text-blue-100 mb-6 md:mb-8">{cat?.description || 'المنتجات'}</p>
+          {loading ? (
+            <div className="animate-pulse">
+              <div className="h-10 md:h-14 w-48 md:w-64 bg-white/30 rounded mb-4" />
+              <div className="h-5 md:h-6 w-56 md:w-80 bg-blue-100/50 rounded" />
+            </div>
+          ) : (
+            <>
+              <h1 className="text-3xl md:text-5xl text-white mb-3 md:mb-4">{cat?.name || 'المنتجات'}</h1>
+              <p className="text-base md:text-xl text-blue-100 mb-6 md:mb-8">{cat?.description || 'تصفح منتجاتنا'}</p>
+            </>
+          )}
         </div>
       </div>
 
       <div className="container mx-auto px-4 py-8 md:py-16 max-w-[1200px]">
-        {normalized.length === 0 ? (
-          <div className="text-center py-16">
-            <h3 className="text-2xl text-gray-600 mb-2">لا توجد منتجات في هذه الفئة</h3>
-            <p className="text-gray-500">جرب تصفح فئات أخرى</p>
-          </div>
-        ) : (
-          <motion.div 
+        <DataState
+          isLoading={loading}
+          isError={isError}
+          isEmpty={!loading && !isError && normalized.length === 0}
+          type="products"
+          loadingMessage="جارٍ تحميل المنتجات..."
+          errorMessage="تعذر تحميل الفئات من الخادم. الرجاء المحاولة لاحقاً."
+          emptyMessage="لا توجد منتجات في هذه الفئة حالياً."
+          retry={() => {
+            refetchProducts();
+            refetchCategory();
+          }}
+        >
+          <motion.div
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -122,6 +114,9 @@ export function ProductCategoryPage() {
                 key={product.id}
                 onClick={() => navigate(`/products/${category}/${product.slug || product.id}`)}
                 className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] text-right group block bg-transparent flex flex-col"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: index * 0.05 }}
                 whileHover={{ y: -6 }}
                 whileTap={{ scale: 0.98 }}
               >
@@ -147,7 +142,7 @@ export function ProductCategoryPage() {
               </motion.button>
             ))}
           </motion.div>
-        )}
+        </DataState>
       </div>
     </div>
   );

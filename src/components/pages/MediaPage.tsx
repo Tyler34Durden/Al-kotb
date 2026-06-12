@@ -11,6 +11,7 @@ import imgCard7 from "figma:asset/be56acffa3debd40fe117477893a83d9681596d2.png";
 import imgCard8 from "figma:asset/b5bb34718aba6367ba7ca5a373d6eb5079d51e19.png";
 import { useNews, useMediaFiles } from '../../hooks/useMedia';
 import { strapiImageUrl } from '../../lib/strapi';
+import { DataState } from '../../components/ui/DataState';
 
 export function MediaPage() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export function MediaPage() {
 
   // We'll primarily use media files from `useMediaFiles` and filter them for display.
 
-  const { data: newsData, error: newsError } = useNews();
+  const { data: newsData, isLoading: newsLoading, isError: newsError, refetch: refetchNews } = useNews();
   // Do not show static/hardcoded news items — rely on Strapi `useNews()` data only.
   const fallbackNews: any[] = [];
   // Deduplicate news items: prefer slug, then documentId, image.documentId, id, then title+date
@@ -44,7 +45,7 @@ export function MediaPage() {
   ];
 
   // Strapi media files (used for both الكتالوجات and الصور tabs)
-  const { data: mediaFilesData, isLoading: mediaLoading, isError: mediaError } = useMediaFiles();
+  const { data: mediaFilesData, isLoading: mediaLoading, isError: mediaError, refetch: refetchMedia } = useMediaFiles();
   const mediaFiles = Array.isArray(mediaFilesData) ? mediaFilesData : [];
 
   // PDFs for the Catalogues tab: detect by mime or filename extension
@@ -188,42 +189,49 @@ export function MediaPage() {
               exit={{ opacity: 0 }}
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"
             >
-              {pdfFiles.length === 0 && !mediaLoading && (
-                <div className="col-span-full text-center py-12">لا توجد كتالوجات PDF لعرضها حالياً.</div>
-              )}
-
-              {pdfFiles.map((file, index) => (
-                <motion.div
-                  key={file.id}
-                  variants={itemVariants}
-                  className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] group cursor-pointer"
-                  whileHover={{ y: -8, boxShadow: "0 20px 40px rgba(0,0,0,0.15)" }}
-                >
-                  <div className="relative h-48 md:h-56 overflow-hidden flex items-center justify-center bg-gray-50">
-                    {/* PDFs may not have a useful image; show a simple PDF badge or a fallback image */}
-                    <div className="text-center">
-                      <div className="text-sm text-[#13499d] mb-2">PDF</div>
-                      <h3 className="text-lg text-[#303030] mb-4 text-right group-hover:text-[#13499d] transition-colors">{file.title}</h3>
+              <DataState
+                isLoading={mediaLoading}
+                isError={mediaError}
+                isEmpty={!mediaLoading && !mediaError && pdfFiles.length === 0}
+                type="media"
+                loadingMessage="جارٍ تحميل الكتالوجات..."
+                errorMessage="تعذر تحميل الكتالوجات من الخادم."
+                emptyMessage="لا توجد كتالوجات متاحة حالياً."
+                retry={refetchMedia}
+              >
+                {pdfFiles.map((file, index) => (
+                  <motion.div
+                    key={file.id}
+                    variants={itemVariants}
+                    className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] group cursor-pointer"
+                    whileHover={{ y: -8, boxShadow: "0 20px 40px rgba(0,0,0,0.15)" }}
+                  >
+                    <div className="relative h-48 md:h-56 overflow-hidden flex items-center justify-center bg-gray-50">
+                      {/* PDFs may not have a useful image; show a simple PDF badge or a fallback image */}
+                      <div className="text-center">
+                        <div className="text-sm text-[#13499d] mb-2">PDF</div>
+                        <h3 className="text-lg text-[#303030] mb-4 text-right group-hover:text-[#13499d] transition-colors">{file.title}</h3>
+                      </div>
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
                     </div>
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent" />
-                  </div>
 
-                  <div className="p-4 md:p-6">
-                    <div className="text-xs text-[#13499d] mb-2">كتالوج</div>
-                    <h3 className="text-lg text-[#303030] mb-4 text-right group-hover:text-[#13499d] transition-colors">
-                      {file.title}
-                    </h3>
-                    <motion.button 
-                      onClick={() => window.open(file.url, '_blank')}
-                      className="w-full bg-[#13499d] text-white py-2 rounded-md text-sm hover:bg-blue-800 transition-colors text-center"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                    >
-                      تحميل PDF
-                    </motion.button>
-                  </div>
-                </motion.div>
-              ))}
+                    <div className="p-4 md:p-6">
+                      <div className="text-xs text-[#13499d] mb-2">كتالوج</div>
+                      <h3 className="text-lg text-[#303030] mb-4 text-right group-hover:text-[#13499d] transition-colors">
+                        {file.title}
+                      </h3>
+                      <motion.button
+                        onClick={() => window.open(file.url, '_blank')}
+                        className="w-full bg-[#13499d] text-white py-2 rounded-md text-sm hover:bg-blue-800 transition-colors text-center"
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.98 }}
+                      >
+                        تحميل PDF
+                      </motion.button>
+                    </div>
+                  </motion.div>
+                ))}
+              </DataState>
             </motion.div>
           )}
 
@@ -236,44 +244,55 @@ export function MediaPage() {
               exit={{ opacity: 0 }}
               className="space-y-6"
             >
-              {news.map((item, index) => (
-                <motion.div
-                  key={item.id}
-                  variants={itemVariants}
-                  className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] group cursor-pointer"
-                  whileHover={{ x: -5, boxShadow: "0 10px 30px rgba(0,0,0,0.15)" }}
-                  onClick={() => navigate(`/news/${item.id}`)}
-                >
-                  <div className="flex flex-col md:flex-row gap-6 p-6">
-                    <div className="relative w-full md:w-64 h-48 md:h-40 overflow-hidden rounded-lg flex-shrink-0">
-                      <motion.img
-                        src={getImageSrc(item.image, imgContainer)}
-                        alt={item.title}
-                        className="w-full h-full object-cover"
-                        whileHover={{ scale: 1.1 }}
-                        transition={{ duration: 0.6 }}
-                      />
+              <DataState
+                isLoading={newsLoading}
+                isError={newsError}
+                isEmpty={!newsLoading && !newsError && news.length === 0}
+                type="news"
+                loadingMessage="جارٍ تحميل الأخبار..."
+                errorMessage="تعذر تحميل الأخبار من الخادم."
+                emptyMessage="لا توجد أخبار متاحة حالياً."
+                retry={refetchNews}
+              >
+                {news.map((item, index) => (
+                  <motion.div
+                    key={item.id}
+                    variants={itemVariants}
+                    className="bg-white rounded-xl overflow-hidden border border-[#d6d6d6] group cursor-pointer"
+                    whileHover={{ x: -5, boxShadow: "0 10px 30px rgba(0,0,0,0.15)" }}
+                    onClick={() => navigate(`/news/${item.id}`)}
+                  >
+                    <div className="flex flex-col md:flex-row gap-6 p-6">
+                      <div className="relative w-full md:w-64 h-48 md:h-40 overflow-hidden rounded-lg flex-shrink-0">
+                        <motion.img
+                          src={getImageSrc(item.image, imgContainer)}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                          whileHover={{ scale: 1.1 }}
+                          transition={{ duration: 0.6 }}
+                        />
+                      </div>
+
+                      <div className="flex-1 text-right">
+                        <div className="text-xs text-[#13499d] mb-2">{item.date}</div>
+                        <h3 className="text-xl text-[#303030] mb-3 group-hover:text-[#13499d] transition-colors">
+                          {item.title}
+                        </h3>
+                        <p className="text-[#4a5565] mb-4">{item.short_description || item.excerpt}</p>
+                        <motion.div
+                          className="text-[#13499d] text-sm flex items-center gap-2 justify-end"
+                          whileHover={{ x: -5 }}
+                        >
+                          <span>اقرأ المزيد</span>
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 16 16">
+                            <path d="M10 4L6 8L10 12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
+                          </svg>
+                        </motion.div>
+                      </div>
                     </div>
-                    
-                    <div className="flex-1 text-right">
-                      <div className="text-xs text-[#13499d] mb-2">{item.date}</div>
-                      <h3 className="text-xl text-[#303030] mb-3 group-hover:text-[#13499d] transition-colors">
-                        {item.title}
-                      </h3>
-                      <p className="text-[#4a5565] mb-4">{item.short_description || item.excerpt}</p>
-                      <motion.div 
-                        className="text-[#13499d] text-sm flex items-center gap-2 justify-end"
-                        whileHover={{ x: -5 }}
-                      >
-                        <span>اقرأ المزيد</span>
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 16 16">
-                          <path d="M10 4L6 8L10 12" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-                        </svg>
-                      </motion.div>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
+                  </motion.div>
+                ))}
+              </DataState>
             </motion.div>
           )}
 
@@ -288,25 +307,24 @@ export function MediaPage() {
               exit={{ opacity: 0 }}
               className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3"
             >
-              {mediaLoading && (
-                <div className="col-span-full text-center py-12">جارٍ تحميل الصور...</div>
-              )}
-
-              {mediaError && (
-                <div className="col-span-full text-center py-12 text-red-600">حدث خطأ أثناء جلب الصور.</div>
-              )}
-
-              {!mediaLoading && !mediaError && imageFiles.length === 0 && (
-                <div className="col-span-full text-center py-12">لا توجد صور لعرضها حالياً.</div>
-              )}
-
-              {!mediaLoading && !mediaError && dedupedImageFiles.map((img, idx) => (
-                <motion.div key={img.id || idx} variants={itemVariants} className="overflow-hidden rounded-md bg-white border border-[#e6e6e6]">
-                  <button onClick={() => window.open(img.url, '_blank')} className="w-full h-full block">
-                    <img src={img.url} alt={img.name || `image-${idx}`} className="w-full h-40 object-cover" />
-                  </button>
-                </motion.div>
-              ))}
+              <DataState
+                isLoading={mediaLoading}
+                isError={mediaError}
+                isEmpty={!mediaLoading && !mediaError && dedupedImageFiles.length === 0}
+                type="media"
+                loadingMessage="جارٍ تحميل الصور..."
+                errorMessage="تعذر تحميل الصور من الخادم."
+                emptyMessage="لا توجد صور متاحة حالياً."
+                retry={refetchMedia}
+              >
+                {dedupedImageFiles.map((img, idx) => (
+                  <motion.div key={img.id || idx} variants={itemVariants} className="overflow-hidden rounded-md bg-white border border-[#e6e6e6]">
+                    <button onClick={() => window.open(img.url, '_blank')} className="w-full h-full block">
+                      <img src={img.url} alt={img.name || `image-${idx}`} className="w-full h-40 object-cover" />
+                    </button>
+                  </motion.div>
+                ))}
+              </DataState>
             </motion.div>
           )}
         </AnimatePresence>

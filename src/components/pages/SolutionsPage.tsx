@@ -11,6 +11,7 @@ import { OilGasPage } from './sectors/OilGasPage';
 import { ConstructionPage } from './sectors/ConstructionPage';
 import { ManufacturingPage } from './sectors/ManufacturingPage';
 import { RetailWarehousePage } from './sectors/RetailWarehousePage';
+import { DataState } from '../../components/ui/DataState';
 
 // Helper components for reusable SVG icons
 function PlaneIcon() {
@@ -237,7 +238,7 @@ function SectorCard({
 export function SolutionsPage() {
   const navigate = useNavigate();
   const [selectedSector, setSelectedSector] = useState<string | null>(null);
-  const { data: solutionsData, isLoading: solutionsLoading, isError: solutionsError } = useSolutions();
+  const { data: solutionsData, isLoading: solutionsLoading, isError: solutionsError, refetch } = useSolutions();
   const solutions = Array.isArray(solutionsData) ? solutionsData : [];
 
   const sectors = [
@@ -393,46 +394,55 @@ export function SolutionsPage() {
       {/* Live Solutions from Strapi */}
       <div className="container mx-auto px-4 py-8 md:py-12 max-w-[1200px]">
         <h2 className="text-2xl mb-6 text-right">حلولنا</h2>
-        {solutionsLoading && <div className="text-right">جارٍ تحميل الحلول...</div>}
-        {solutionsError && <div className="text-red-600 text-right">خطأ عند جلب الحلول</div>}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {!solutionsLoading && solutions.map((s: any, idx: number) => {
-            // choose an icon based on slug/title keywords
-            const slug = (s.slug || '').toLowerCase();
-            const rawTitle = (s.title || (s.hero && s.hero.title) || s.slug || 'حل');
-            const title = String(rawTitle).toLowerCase();
-            const getIcon = () => {
-              if (slug.includes('air') || slug.includes('aviat') || title.includes('طيران') || title.includes('مطار')) return PlaneIcon;
-              if (slug.includes('log') || title.includes('لوج') || title.includes('شحن')) return ShipIcon;
-              if (slug.includes('oil') || title.includes('نفط') || title.includes('gas')) return FuelIcon;
-              if (slug.includes('construct') || title.includes('بناء') || title.includes('تشييد')) return HardHatIcon;
-              if (slug.includes('manufact') || title.includes('مصنع') || title.includes('تصنيع')) return FactoryIcon;
-              if (slug.includes('retail') || title.includes('متاجر') || title.includes('تجاري')) return ShoppingCartIcon;
-              return PlaneIcon;
-            };
+        <DataState
+          isLoading={solutionsLoading}
+          isError={solutionsError}
+          isEmpty={!solutionsLoading && !solutionsError && solutions.length === 0}
+          type="solutions"
+          loadingMessage="جارٍ تحميل الحلول..."
+          errorMessage="تعذر تحميل الحلول من الخادم. الرجاء المحاولة لاحقاً."
+          emptyMessage="لا توجد حلول متاحة حالياً."
+          retry={refetch}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {solutions.map((s: any, idx: number) => {
+              // choose an icon based on slug/title keywords
+              const slug = (s.slug || '').toLowerCase();
+              const rawTitle = (s.title || (s.hero && s.hero.title) || s.slug || 'حل');
+              const title = String(rawTitle).toLowerCase();
+              const getIcon = () => {
+                if (slug.includes('air') || slug.includes('aviat') || title.includes('طيران') || title.includes('مطار')) return PlaneIcon;
+                if (slug.includes('log') || title.includes('لوج') || title.includes('شحن')) return ShipIcon;
+                if (slug.includes('oil') || title.includes('نفط') || title.includes('gas')) return FuelIcon;
+                if (slug.includes('construct') || title.includes('بناء') || title.includes('تشييد')) return HardHatIcon;
+                if (slug.includes('manufact') || title.includes('مصنع') || title.includes('تصنيع')) return FactoryIcon;
+                if (slug.includes('retail') || title.includes('متاجر') || title.includes('تجاري')) return ShoppingCartIcon;
+                return PlaneIcon;
+              };
 
-            const IconComponent = getIcon();
+              const IconComponent = getIcon();
 
-            const displayTitle = s.title || (s.hero && s.hero.title) || s.slug || 'حل';
-            const isAviation = IconComponent === PlaneIcon || title.includes('طيران') || title.includes('مطار') || slug.includes('air') || slug.includes('aviat');
+              const displayTitle = s.title || (s.hero && s.hero.title) || s.slug || 'حل';
+              const isAviation = IconComponent === PlaneIcon || title.includes('طيران') || title.includes('مطار') || slug.includes('air') || slug.includes('aviat');
 
-            return (
-              <SectorCard
-                key={s.id || idx}
-                icon={IconComponent}
-                title={displayTitle}
-                eyebrow={(s.hero && s.hero.eyebrow) ? s.hero.eyebrow : undefined}
-                heroImage={s.heroImage || s.image || undefined}
-                description={(s.hero && s.hero.subtitle) ? s.hero.subtitle : (s.excerpt || '')}
-                challenges={Array.isArray(s.challenges) ? s.challenges : []}
-                solutions={Array.isArray(s.specializedSolutions) ? s.specializedSolutions : []}
-                index={idx}
-                onViewDetails={() => navigate(`/solutions/${s.slug || s.id}`)}
-                topBorderColor={isAviation ? '#ffc00e' : undefined}
-              />
-            );
-          })}
-        </div>
+              return (
+                <SectorCard
+                  key={s.id || idx}
+                  icon={IconComponent}
+                  title={displayTitle}
+                  eyebrow={(s.hero && s.hero.eyebrow) ? s.hero.eyebrow : undefined}
+                  heroImage={s.heroImage || s.image || undefined}
+                  description={(s.hero && s.hero.subtitle) ? s.hero.subtitle : (s.excerpt || '')}
+                  challenges={Array.isArray(s.challenges) ? s.challenges : []}
+                  solutions={Array.isArray(s.specializedSolutions) ? s.specializedSolutions : []}
+                  index={idx}
+                  onViewDetails={() => navigate(`/solutions/${s.slug || s.id}`)}
+                  topBorderColor={isAviation ? '#ffc00e' : undefined}
+                />
+              );
+            })}
+          </div>
+        </DataState>
       </div>
       {/* Static sectors grid removed — use dynamic `solutions` from the API above or sector pages */}
 

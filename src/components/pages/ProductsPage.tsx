@@ -3,15 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import svgPaths from "../../imports/svg-n0ansx32n6";
 import imgContainer from "figma:asset/907413a460de02996c26312a55140a67f07c969e.png";
-import imgImageWithFallback4 from "figma:asset/ce09801d9985dc6358d6660a48fed0431ef797ae.png";
 import { useCategories } from '../../hooks/useMedia';
 import { strapiImageUrl } from '../../lib/strapi';
+import { DataState, CardSkeleton } from '../../components/ui/DataState';
 
 export function ProductsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const navigate = useNavigate();
 
-  const { data: categoriesData = [], isLoading: categoriesLoading } = useCategories();
+  const { data: categoriesData = [], isLoading: categoriesLoading, isError: categoriesError, refetch } = useCategories();
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -22,6 +22,12 @@ export function ProductsPage() {
     hidden: { opacity: 0, y: 20 },
     visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: 'easeOut' } }
   };
+
+  // Filter categories based on search term
+  const filteredCategories = categoriesData.filter((cat: any) => {
+    const name = cat.name ?? cat.attributes?.name ?? cat.attributes?.title ?? '';
+    return name.toLowerCase().includes(searchTerm.toLowerCase());
+  });
 
   return (
     <div className="bg-[#f6f6f6] min-h-screen" dir="rtl">
@@ -37,7 +43,7 @@ export function ProductsPage() {
           </motion.h1>
 
           <motion.p className="text-base md:text-xl text-blue-100 mb-6 md:mb-8 text-right max-w-4xl" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-            مجموعة شاملة من المعدات الصناعية وأنظمة التخزين من أفضل العلامات التجارية العالمية
+            مجموعة شاملة من المعدات الصناعية وأنظمة التخزين من أفضل الماركات العالمية
           </motion.p>
 
           <motion.div className="relative w-full md:w-[448px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }}>
@@ -61,17 +67,18 @@ export function ProductsPage() {
 
       {/* Categories grid (shown on Products screen) */}
       <div className="container mx-auto px-4 py-8 md:py-16 max-w-[1200px]">
-        {categoriesLoading ? (
-          <div className="text-center py-16">
-            <svg className="animate-spin mx-auto text-[#13499d] w-10 h-10" viewBox="0 0 24 24" fill="none">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-            </svg>
-            <p className="mt-4 text-gray-600">جارٍ تحميل الفئات...</p>
-          </div>
-        ) : categoriesData && categoriesData.length > 0 ? (
+        <DataState
+          isLoading={categoriesLoading}
+          isError={categoriesError}
+          isEmpty={!categoriesLoading && !categoriesError && filteredCategories.length === 0}
+          type="categories"
+          loadingMessage="جارٍ تحميل الفئات..."
+          errorMessage="تعذر تحميل الفئات من الخادم. الرجاء المحاولة لاحقاً."
+          emptyMessage={searchTerm ? 'لا توجد فئات تطابق البحث.' : 'لا توجد فئات متاحة حالياً.'}
+          retry={refetch}
+        >
           <motion.div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6" variants={containerVariants} initial="hidden" animate="visible">
-            {categoriesData.map((cat: any, index: number) => {
+            {filteredCategories.map((cat: any, index: number) => {
               const id = cat.id ?? cat.attributes?.id ?? index;
               const name = cat.name ?? cat.attributes?.name ?? cat.attributes?.title ?? `فئة ${index + 1}`;
               const slug = cat.slug ?? cat.attributes?.slug ?? id;
@@ -119,18 +126,7 @@ export function ProductsPage() {
               );
             })}
           </motion.div>
-        ) : (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-12 h-12 text-gray-400" fill="none" viewBox="0 0 24 24">
-                <path d="M21 21L16.65 16.65" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-                <circle cx="11" cy="11" r="8" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
-              </svg>
-            </div>
-            <h3 className="text-2xl text-gray-600 mb-2">لا توجد فئات</h3>
-            <p className="text-gray-500">لا توجد فئات لعرضها حالياً</p>
-          </div>
-        )}
+        </DataState>
       </div>
     </div>
   );
